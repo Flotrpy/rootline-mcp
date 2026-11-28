@@ -113,6 +113,28 @@ GROUP_LAYER: dict[str, str] = {
 }
 
 
+def _md_cell(v: Any) -> str:
+    if v is None:
+        return "-"
+    if isinstance(v, float):
+        return f"{v * 100:.1f}%" if 0 <= v <= 1 else f"{v:g}"
+    if isinstance(v, (tuple, list)) and len(v) == 2:
+        return f"{_md_cell(v[0])} to {_md_cell(v[1])}"
+    return str(v).replace("|", "\\|").replace("\n", " ")
+
+
+def _md_table(headers: list[str], rows: list[list[Any]]) -> str:
+    """A GitHub-flavoured Markdown table, rates shown as percentages."""
+    lines = ["| " + " | ".join(headers) + " |", "|" + "---|" * len(headers)]
+    lines += ["| " + " | ".join(_md_cell(c) for c in r) + " |" for r in rows]
+    return "\n".join(lines)
+
+
+def _check_format(fmt: str) -> None:
+    if fmt not in ("json", "markdown"):
+        raise ToolError("format must be json or markdown")
+
+
 @dataclass
 class Tools:
     settings: Settings
@@ -442,7 +464,9 @@ class Tools:
         perturbation: str = "p0",
         source: str = "all",
         link_rule: str = "official",
+        format: str = "json",
     ) -> dict[str, Any]:
+        _check_format(format)
         keys = group_by or ["model", "condition"]
         bad = [k for k in keys if k not in GROUP_KEYS]
         if bad:
@@ -483,7 +507,7 @@ class Tools:
                 ),
             )
             rows.append(row)
-        return {
+        out = {
             "rows": rows,
             "perturbation": perturbation,
             "link_rule": link_rule,
@@ -496,6 +520,23 @@ class Tools:
             ),
             "note": "Mock data: made-up numbers." if self.settings.mock else None,
         }
+        if format == "markdown":
+            cols = [
+                ("runs", "Runs"),
+                ("top1", "Top-1"),
+                ("top1_95ci", "Top-1 95% CI"),
+                ("top3", "Top-3"),
+                ("layer", "Layer"),
+                ("evidence_validity", "Evidence validity"),
+                ("parsed", "Parsed"),
+                ("mean_confidence", "Mean confidence"),
+                ("healthy_false_alarms", "Healthy false alarms"),
+            ]
+            out["markdown"] = _md_table(
+                [k.capitalize() for k in keys] + [h for _, h in cols],
+                [[r[k] for k in keys] + [r[c] for c, _ in cols] for r in rows],
+            )
+        return out
 
     def compare_models(
         self,
@@ -504,7 +545,9 @@ class Tools:
         condition: str = "combined",
         metric: str = "top1",
         perturbation: str = "p0",
+        format: str = "json",
     ) -> dict[str, Any]:
+        _check_format(format)
         if metric not in ("top1", "top3", "layer_ok", "parsed_ok"):
             raise ToolError("metric must be top1, top3, layer_ok or parsed_ok")
         df = self._filter(self._runs(), [model_a, model_b], [condition], perturbation)
@@ -522,7 +565,8 @@ class Tools:
         only_b = int((~j["a"] & j["b"]).sum())
         neither = j.height - both - only_a - only_b
         diff = round((only_a - only_b) / j.height, 4)
-        return {
+        p = stats.mcnemar_exact(only_a, only_b)
+        out = {
             "paired_snapshots": j.height,
             "metric": metric,
             model_a: stats.rate(_bools(j["a"])),
@@ -532,15 +576,29 @@ class Tools:
             "only_a_right": only_a,
             "only_b_right": only_b,
             "both_wrong": neither,
-            "mcnemar_exact_p": stats.mcnemar_exact(only_a, only_b),
+            "mcnemar_exact_p": p,
             "only_a_examples": j.filter(pl.col("a") & ~pl.col("b"))["incident_id"].to_list()[:5],
             "only_b_examples": j.filter(~pl.col("a") & pl.col("b"))["incident_id"].to_list()[:5],
             "reading": (
                 "No statistically significant difference at this sample size."
-                if stats.mcnemar_exact(only_a, only_b) >= 0.05
+                if p >= 0.05
                 else f"{model_a if diff > 0 else model_b} is reliably better here (p < 0.05)."
             ),
         }
+        if format == "markdown":
+            out["markdown"] = (
+                _md_table(
+                    ["", model_b + " right", model_b + " wrong"],
+                    [
+                        [model_a + " right", str(both), str(only_a)],
+                        [model_a + " wrong", str(only_b), str(neither)],
+                    ],
+                )
+                + f"\n\n{metric} on {j.height} paired snapshots ({condition}, {perturbation}): "
+                f"{model_a} {_md_cell(out[model_a])}, {model_b} {_md_cell(out[model_b])}; "
+                f"McNemar exact p = {p:.3g}."
+            )
+        return out
 
     def condition_effect(
         self,
@@ -923,7 +981,14 @@ class Tools:
             model = m[0]
             provider = g["provider"][0] if "provider" in g.columns else None
             lim = LIMITS.get(provider or "")
-            per_run = (g["prompt_tokens"].fill_null(0) + g["completion_tokens"].fill_null(0)).mean()
+            known = g.filter(
+                pl.col("prompt_tokens").is_not_null() & pl.col("completion_tokens").is_not_null()
+            )
+            per_run = (
+                (known["prompt_tokens"] + known["completion_tokens"]).mean()
+                if known.height
+                else None
+            )
             caps = {}
             if lim and lim.tpd and per_run:
                 caps["by_daily_tokens"] = int(lim.tpd // per_run)
@@ -933,9 +998,18 @@ class Tools:
                 {
                     "model": model,
                     "provider": provider,
-                    "mean_tokens_per_run": round(per_run or 0),
-                    "runs_per_day_on_free_tier": min(caps.values()) if caps else None,
-                    "limited_by": min(caps, key=caps.get) if caps else "no daily cap",
+                    "mean_tokens_per_run": round(per_run) if per_run else None,
+                    "runs_with_token_counts": f"{known.height} of {g.height}",
+                    "runs_per_day_on_free_tier": (
+                        min(caps.values()) if caps and (per_run or not lim.tpd) else None
+                    ),
+                    "limited_by": (
+                        "token counts missing"
+                        if lim and lim.tpd and not per_run
+                        else min(caps, key=caps.get)
+                        if caps
+                        else "no daily cap"
+                    ),
                 }
             )
         return {

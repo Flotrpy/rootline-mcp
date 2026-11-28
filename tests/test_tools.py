@@ -339,3 +339,44 @@ def test_perturbation_effect_pairs_p0_with_p1(tools, monkeypatch):
     assert r["paired_runs"] == 42 and r["p1_rate"] == 0.0
     assert r["only_p1_right"] == 0 and r["only_p0_right"] == round(r["p0_rate"] * 42)
     assert r["drop_p0_minus_p1"] == r["p0_rate"]
+
+
+def test_markdown_format_on_summary_and_compare(tools):
+    with pytest.raises(ToolError, match="format must be"):
+        tools.score_summary(format="html")
+    plain = tools.score_summary()
+    assert "markdown" not in plain
+    r = tools.score_summary(format="markdown")
+    lines = r["markdown"].splitlines()
+    assert lines[0].startswith("| Model | Condition | Runs | Top-1 |")
+    assert len(lines) == 2 + len(r["rows"])
+    assert all(line.count("|") == lines[0].count("|") for line in lines)
+    c = tools.compare_models("gpt-oss-120b@groq", "qwen3-8b-q4@ollama", format="markdown")
+    assert f"{c['paired_snapshots']} paired snapshots" in c["markdown"]
+    assert f"| gpt-oss-120b@groq right | {c['both_right']} | {c['only_a_right']} |" in c["markdown"]
+
+
+def test_cost_speed_skips_runs_without_token_counts(tools, monkeypatch):
+    base = tools._runs()
+    groq = pl.col("model_id") == "gpt-oss-120b@groq"
+    known = base.filter(groq)
+    mean = (known["prompt_tokens"] + known["completion_tokens"]).mean()
+    # Half the groq runs lose their token counts: the estimate must not fall.
+    idx = pl.int_range(pl.len()).over("model_id")
+    patched = base.with_columns(
+        pl.when(groq & (idx % 2 == 0))
+        .then(None)
+        .otherwise(pl.col("prompt_tokens"))
+        .alias("prompt_tokens")
+    )
+    monkeypatch.setattr(tools, "_runs", lambda source="all": patched)
+    q = {x["model"]: x for x in tools.cost_speed()["free_tier"]}["gpt-oss-120b@groq"]
+    assert q["runs_with_token_counts"] == f"{known.height // 2} of {known.height}"
+    assert abs(q["mean_tokens_per_run"] - mean) / mean < 0.2
+    none = base.with_columns(
+        pl.when(groq).then(None).otherwise(pl.col("prompt_tokens")).alias("prompt_tokens")
+    )
+    monkeypatch.setattr(tools, "_runs", lambda source="all": none)
+    q = {x["model"]: x for x in tools.cost_speed()["free_tier"]}["gpt-oss-120b@groq"]
+    assert q["runs_per_day_on_free_tier"] is None
+    assert q["limited_by"] == "token counts missing"

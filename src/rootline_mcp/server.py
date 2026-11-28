@@ -152,12 +152,17 @@ def build_server(settings: Settings, runs_allowed: bool, tools: Tools | None = N
                 description="official (pre-registered: the downstream end of a broken link) or either_end (exploratory: either end of the link counts, p0 only)"
             ),
         ] = "official",
+        format: Annotated[
+            str, Field(description="json, or markdown to add a table ready to paste")
+        ] = "json",
     ) -> dict[str, Any]:
         """Scores table: top-1 with a 95% bootstrap interval, top-3, layer accuracy, evidence
         validity, parse rate, mean confidence and healthy false alarms, grouped as asked.
         group_by=["model","group"] splits application vs network vs hardware faults.
         link_rule="either_end" gives the README's exploratory link-fault rescoring."""
-        return _call(t.score_summary, models, conditions, group_by, perturbation, source, link_rule)
+        return _call(
+            t.score_summary, models, conditions, group_by, perturbation, source, link_rule, format
+        )
 
     @mcp.tool(name="rootline_compare_models", annotations=READ)
     def compare_models(
@@ -166,10 +171,13 @@ def build_server(settings: Settings, runs_allowed: bool, tools: Tools | None = N
         condition: Condition = "combined",
         metric: Annotated[str, Field(description="top1, top3, layer_ok or parsed_ok")] = "top1",
         perturbation: Annotated[str, Field(description="p0 or p1")] = "p0",
+        format: Annotated[
+            str, Field(description="json, or markdown to add a table ready to paste")
+        ] = "json",
     ) -> dict[str, Any]:
         """Paired comparison of two models on the same snapshots: both right, only one right,
         both wrong, and McNemar's exact test, with example snapshots where they differ."""
-        return _call(t.compare_models, model_a, model_b, condition, metric, perturbation)
+        return _call(t.compare_models, model_a, model_b, condition, metric, perturbation, format)
 
     @mcp.tool(name="rootline_condition_effect", annotations=READ)
     def condition_effect(
