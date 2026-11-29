@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import json
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
@@ -49,6 +50,47 @@ def build_server(settings: Settings, runs_allowed: bool, tools: Tools | None = N
     mcp = MCPServer(
         name="rootline", title="Rootline benchmark", version=__version__, instructions=INSTRUCTIONS
     )
+
+    @mcp.resource(
+        "rootline://catalog/faults",
+        name="fault_catalog",
+        title="Rootline fault catalog",
+        description="Every injected fault, its group and the link it breaks, plus the conditions.",
+        mime_type="application/json",
+    )
+    def fault_catalog_resource() -> str:
+        return json.dumps(t.fault_catalog(), indent=2)
+
+    @mcp.resource(
+        "rootline://results/latest",
+        name="latest_results",
+        title="Latest Rootline results",
+        description="The current scores table per model and condition, as Markdown.",
+        mime_type="text/markdown",
+    )
+    def latest_results_resource() -> str:
+        return t.latest_results()
+
+    @mcp.prompt(
+        name="weekly_benchmark_report",
+        title="Weekly benchmark report",
+        description="Write a short report on where the Rootline benchmark stands this week.",
+    )
+    def weekly_benchmark_report(focus_model: str = "") -> str:
+        focus = (
+            f" Give {focus_model} its own short section, using rootline_condition_effect and "
+            f"rootline_calibration for it."
+            if focus_model
+            else ""
+        )
+        return (
+            "Write a short weekly report on the Rootline benchmark. Call rootline_overview for "
+            "progress, rootline_score_summary with format=markdown for the scores table, and "
+            "rootline_compare_models for the two best models on the combined condition. Add "
+            "rootline_layer_gap and rootline_hardest_snapshots for what is still hard. Quote "
+            "every rate with its number of runs, call a difference real only when its test says "
+            "p < 0.05, and say plainly which models are still partial." + focus
+        )
 
     @mcp.tool(name="rootline_overview", annotations=READ)
     def overview() -> dict[str, Any]:

@@ -17,6 +17,8 @@ from rootline_mcp import outputs, stats
 from rootline_mcp.catalog import (
     CONDITIONS,
     EDGES,
+    FAULTS,
+    HW_FAULTS,
     LIMITS,
     MODELS,
     estimate_days,
@@ -1103,9 +1105,16 @@ class Tools:
         only_p0 = int((j["p0"] & ~j["p1"]).sum())
         only_p1 = int((~j["p0"] & j["p1"]).sum())
         r0, r1 = stats.rate(_bools(j["p0"])), stats.rate(_bools(j["p1"]))
-        p = stats.mcnemar_exact(only_p0, only_p1)
         drop = round((r0 or 0) - (r1 or 0), 4)
-        if p >= 0.05:
+        # Pooled conditions give each snapshot several pairs, which McNemar would treat
+        # as independent, so only describe them.
+        p = None if condition == "all" else stats.mcnemar_exact(only_p0, only_p1)
+        if p is None:
+            reading = (
+                "Descriptive only: pooled conditions count each snapshot more than once. "
+                "Pick one condition for a significance test."
+            )
+        elif p >= 0.05:
             reading = (
                 "No statistically significant change when service names are anonymised "
                 "at this sample size."
@@ -1132,6 +1141,35 @@ class Tools:
             ),
             "note": "Mock data: made-up numbers." if self.settings.mock else None,
         }
+
+    def fault_catalog(self) -> dict[str, Any]:
+        """Every fault the benchmark injects, its group, and the link it breaks if any."""
+        faults = []
+        for f in (*FAULTS, *HW_FAULTS):
+            edge = EDGES.get(f)
+            faults.append(
+                {
+                    "fault": f,
+                    "group": group_of(f),
+                    "link": f"{edge[0][0]} -> {edge[0][1]}" if edge else None,
+                    "category_on_link": edge[1] if edge else None,
+                }
+            )
+        return {
+            "faults": faults,
+            "conditions": list(CONDITIONS),
+            "perturbations": {"p0": "real service names", "p1": "anonymised service names"},
+            "note": "On a link fault the official label is the downstream end of the link.",
+        }
+
+    def latest_results(self) -> str:
+        """The current scores table as Markdown, for the results resource."""
+        r = self.score_summary(format="markdown")
+        if not r.get("rows"):
+            return "No scored runs yet."
+        head = "# Rootline results (p0, official scoring)\n\n"
+        tail = f"\n\n{r['note']}" if r.get("note") else ""
+        return head + r["markdown"] + tail
 
     def show_cases(
         self,

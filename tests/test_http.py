@@ -146,3 +146,29 @@ def test_github_backend_dispatch_and_status():
 def test_mock_backend_validates():
     with pytest.raises(RunError):
         MockBackend().start(RunRequest(MODELS["gpt-oss-120b@groq"], perturbation="p9"))
+
+
+def test_resources_and_prompt(app):
+    with TestClient(app) as c:
+        _rpc(c, "/s3cret/mcp", "initialize", INIT)
+        res = _rpc(c, "/s3cret/mcp", "resources/list", i=2).json()["result"]["resources"]
+        assert {r["uri"] for r in res} == {"rootline://catalog/faults", "rootline://results/latest"}
+        cat = _rpc(c, "/s3cret/mcp", "resources/read", {"uri": "rootline://catalog/faults"}, 3)
+        body = json.loads(cat.json()["result"]["contents"][0]["text"])
+        faults = {f["fault"]: f for f in body["faults"]}
+        assert faults["toxiLatency"]["link"] == "checkout -> payment"
+        assert faults["hwWifiOutage"]["group"] == "hardware"
+        assert faults["paymentFailure"]["link"] is None
+        latest = _rpc(c, "/s3cret/mcp", "resources/read", {"uri": "rootline://results/latest"}, 4)
+        text = latest.json()["result"]["contents"][0]["text"]
+        assert text.startswith("# Rootline results") and "| Model | Condition |" in text
+        prompts = _rpc(c, "/s3cret/mcp", "prompts/list", i=5).json()["result"]["prompts"]
+        assert [p["name"] for p in prompts] == ["weekly_benchmark_report"]
+        got = _rpc(
+            c,
+            "/s3cret/mcp",
+            "prompts/get",
+            {"name": "weekly_benchmark_report", "arguments": {"focus_model": "gpt-oss-120b@groq"}},
+            6,
+        ).json()["result"]["messages"][0]["content"]["text"]
+        assert "rootline_score_summary" in got and "gpt-oss-120b@groq" in got

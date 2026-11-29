@@ -27,6 +27,12 @@ models actually answered. Free to run: no paid service, no card.
 | `rootline_perturbation_effect` | p0 (real service names) vs p1 (anonymised names) on the same snapshots, with McNemar's exact test (RQ3 groundwork). |
 | `rootline_show_cases` | Real answers next to the true fault: wrong, right, unparsed, overconfident or false alarms on healthy snapshots. |
 
+## Resources and prompt
+
+- `rootline://catalog/faults`: every injected fault, its group (application, network, hardware, healthy) and the link it breaks, as JSON.
+- `rootline://results/latest`: the current scores table per model and condition, as Markdown.
+- Prompt `weekly_benchmark_report` (optional `focus_model`): asks Claude to write a short weekly report from the tools above, with sample sizes and tests.
+
 ## How it works
 
 ```

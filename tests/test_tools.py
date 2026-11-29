@@ -380,3 +380,16 @@ def test_cost_speed_skips_runs_without_token_counts(tools, monkeypatch):
     q = {x["model"]: x for x in tools.cost_speed()["free_tier"]}["gpt-oss-120b@groq"]
     assert q["runs_per_day_on_free_tier"] is None
     assert q["limited_by"] == "token counts missing"
+
+
+def test_perturbation_effect_pooled_is_descriptive(tools, monkeypatch):
+    base = tools._runs()
+    p1 = base.filter(pl.col("model_id") == "qwen3-8b-q4@ollama").with_columns(
+        pl.lit("p1").alias("perturbation"),
+        pl.lit(False).alias("top1"),
+        (pl.col("run_id") + "-p1").alias("run_id"),
+    )
+    monkeypatch.setattr(tools, "_runs", lambda source="all": pl.concat([base, p1]))
+    r = tools.perturbation_effect("qwen3-8b-q4@ollama", condition="all")
+    assert r["paired_runs"] > 42
+    assert r["mcnemar_exact_p"] is None and r["reading"].startswith("Descriptive only")
