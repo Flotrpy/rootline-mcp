@@ -141,6 +141,37 @@ def test_github_backend_dispatch_and_status():
         gh.start(RunRequest(MODELS["gemma3-4b-q4@ollama"]))
     with pytest.raises(RunError, match="every snapshot"):
         gh.start(RunRequest(MODELS["gpt-oss-120b@groq"], conditions=("logs",)))
+    # p1 used to be dropped silently, which scored p0 instead.
+    with pytest.raises(RunError, match="rootline-partial-runs.patch"):
+        gh.start(RunRequest(MODELS["gpt-oss-120b@groq"], perturbation="p1"))
+    gh.partial = True
+    gh.start(
+        RunRequest(
+            MODELS["gpt-oss-120b@groq"],
+            perturbation="p1",
+            conditions=("logs", "combined"),
+            incidents=("paymentFailure-r1",),
+        )
+    )
+    assert json.loads(seen[-2][2])["inputs"] == {
+        "model": "gpt-oss-120b@groq",
+        "max_wait": "900",
+        "perturbation": "p1",
+        "conditions": "logs combined",
+        "incidents": "paymentFailure-r1",
+    }
+
+
+def test_partial_patch_matches_connector():
+    """The patch for the Rootline repo adds exactly the inputs the connector sends."""
+    from pathlib import Path
+
+    patch = (Path(__file__).parents[1] / "patches" / "rootline-partial-runs.patch").read_text()
+    for name in ("perturbation:", "conditions:", "incidents:"):
+        assert f"+      {name}" in patch
+    for flag in ("--perturb", "--conditions", "--incidents"):
+        assert f'"{flag}"' in patch
+    assert "grep -Eq '^[A-Za-z]+-r[0-9]+$'" in patch
 
 
 def test_mock_backend_validates():

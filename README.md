@@ -106,8 +106,13 @@ public dataset); starting runs is switched off unless `ROOTLINE_MCP_TOKEN` is se
 | `ROOTLINE_DATA_DIR`, `ROOTLINE_REPO_DIR` | Local data folder and local checkout instead of Hugging Face and GitHub. |
 | `ROOTLINE_HF_DATASET`, `ROOTLINE_HF_WORK` | Dataset names (defaults `Flotrpy/rootline`, `Flotrpy/rootline-work`). |
 | `ROOTLINE_GITHUB_REPO`, `ROOTLINE_GITHUB_WORKFLOW`, `ROOTLINE_GITHUB_REF` | Defaults `Flotrpy/RootLine`, `rootline-score.yml`, `main`. |
+| `ROOTLINE_GITHUB_PARTIAL` | `1` once the workflow has the partial-run inputs (see below), so start_run can send conditions, incidents and p1 to GitHub. |
 | `ROOTLINE_TZ` | Time zone for times shown (default `America/New_York`). |
 | `ROOTLINE_MCP_MOCK` | `1` for made-up data and a pretend run backend. |
+
+### Partial runs on GitHub
+
+`patches/rootline-partial-runs.patch` adds `--conditions`, `--incidents` and `--perturb` to the Rootline repo's `scripts/score_daily.py` and the matching inputs to `rootline-score.yml`. It is written against Rootline PR 5's branch and is not applied anywhere. To use it, run `git am patches/rootline-partial-runs.patch` in a Rootline checkout on that branch, push, then set `ROOTLINE_GITHUB_PARTIAL=1` on the connector. The options decide what gets added to the queue; a scoring day still works through every job already queued.
 
 ## Develop
 

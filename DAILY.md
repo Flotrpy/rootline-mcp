@@ -38,6 +38,6 @@ accounts without Affan's yes. Never ask for, copy or write an API key. Nothing p
 - [x] (2026-11-27) `rootline_perturbation_effect(model)`: p0 vs p1 (anonymised names), paired (RQ3 groundwork).
 - [x] (2026-11-28) `format="markdown"` option on score_summary and compare_models for pasting into the paper or README.
 - [x] (2026-11-29) MCP resources: the fault catalog and the latest results table; an MCP prompt "weekly benchmark report".
-- [ ] Partial runs on GitHub: prepare (don't push) a `--conditions/--incidents` patch for `scripts/score_daily.py` plus the matching workflow inputs.
+- [x] (2026-11-30) Partial runs on GitHub: prepare (don't push) a `--conditions/--incidents` patch for `scripts/score_daily.py` plus the matching workflow inputs.
 - [ ] `/status` page: last data refresh time, queue progress and version, for a quick look in a browser.
 - [ ] Cache warm-up on start, so the first call after Render wakes is faster.

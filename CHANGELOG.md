@@ -4,6 +4,7 @@ One line per change, newest first. The daily feature routine adds to this.
 
 ## Unreleased
 
+- 2026-11-30: `patches/rootline-partial-runs.patch` (not applied) adds conditions, incidents and p1 to the Rootline scoring script and workflow; with `ROOTLINE_GITHUB_PARTIAL=1` start_run sends them. A p1 run on GitHub without the patch now errors instead of scoring p0.
 - 2026-11-29: MCP resources for the fault catalog and the latest results table, and a `weekly_benchmark_report` prompt. perturbation_effect no longer gives a p-value when conditions are pooled.
 - 2026-11-28: `format="markdown"` on score_summary and compare_models adds a table ready to paste into the paper or README. cost_speed now skips runs with missing token counts in its free-tier estimate.
 - 2026-11-27: `rootline_perturbation_effect` compares real and anonymised service names on the same snapshots (RQ3 groundwork).
