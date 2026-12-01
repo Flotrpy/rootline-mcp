@@ -14,9 +14,25 @@ models actually answered. Free to run: no paid service, no card.
 | `rootline_run_status` | Done, pending and failed jobs per queue, percent done, days left, last activity in Eastern time, and links to the latest runs. |
 | `rootline_list_failures` | Failed jobs grouped by error, with examples, and how many answers failed to parse. |
 | `rootline_merge_results` | Checks the per-provider exports before merging: conflicting run ids, queue count vs export rows, missing snapshot × condition cells, unparsed answers. `write=true` saves `runs.parquet` to the private working dataset. |
-| `rootline_score_summary` | Top-1 with a 95% bootstrap interval, top-3, layer, evidence validity, parse rate, confidence and healthy false alarms, grouped by model, condition, fault, fault group (application / network / hardware / healthy), perturbation or incident. |
-| `rootline_compare_models` | Paired comparison on the same snapshots with McNemar's exact test and example snapshots where the two models differ. |
+| `rootline_score_summary` | Top-1 with a 95% bootstrap interval, top-3, layer, evidence validity, parse rate, confidence and healthy false alarms, grouped by model, condition, fault, fault group (application / network / hardware / healthy), perturbation or incident. `link_rule="either_end"` gives the exploratory rescoring that accepts either end of a broken link. `format="markdown"` adds a table ready to paste. |
+| `rootline_compare_models` | Paired comparison on the same snapshots with McNemar's exact test and example snapshots where the two models differ. `format="markdown"` adds a 2x2 table and a one-line result. |
+| `rootline_condition_effect` | Combined evidence vs each single signal on the same snapshots, the best single signal, and McNemar's exact test for combined vs that one (the paper's RQ1). |
+| `rootline_layer_gap` | Layer accuracy for application, network and hardware faults with 95% intervals, and Fisher's exact test for network (hardware included) vs application (the paper's RQ2, unadjusted). |
+| `rootline_hardest_snapshots` | Snapshots ranked by the share of model × condition runs that got them right, with each one's fault and group. |
+| `rootline_snapshot_brief` | One snapshot's fault and group, and for each model and condition whether it got it right and what it blamed. |
+| `rootline_calibration` | Stated confidence vs top-1 accuracy in bins, with overconfidence and expected calibration error. |
+| `rootline_blame_map` | For each fault type, the service and category the model's top hypothesis blamed most often. |
+| `rootline_cost_speed` | Tokens and latency per model and condition, and how many runs a day each free tier's daily caps allow. |
+| `rootline_actions` | Remediation actions a model picks, and how often each acts on the true fault's layer. |
+| `rootline_perturbation_effect` | p0 (real service names) vs p1 (anonymised names) on the same snapshots, with McNemar's exact test (RQ3 groundwork). |
 | `rootline_show_cases` | Real answers next to the true fault: wrong, right, unparsed, overconfident or false alarms on healthy snapshots. |
+
+## Resources and prompt
+
+- `rootline://catalog/faults`: every injected fault, its group (application, network, hardware, healthy) and the link it breaks, as JSON.
+- `rootline://results/latest`: the current scores table per model and condition, as Markdown.
+- Status page: open `https://<your-service>/<token>/status` in a browser for the version, the newest queue update and each model's progress. It sits behind the same token as `/mcp`, refreshes every minute and loads nothing from outside.
+- Prompt `weekly_benchmark_report` (optional `focus_model`): asks Claude to write a short weekly report from the tools above, with sample sizes and tests.
 
 ## How it works
 
@@ -91,8 +107,13 @@ public dataset); starting runs is switched off unless `ROOTLINE_MCP_TOKEN` is se
 | `ROOTLINE_DATA_DIR`, `ROOTLINE_REPO_DIR` | Local data folder and local checkout instead of Hugging Face and GitHub. |
 | `ROOTLINE_HF_DATASET`, `ROOTLINE_HF_WORK` | Dataset names (defaults `Flotrpy/rootline`, `Flotrpy/rootline-work`). |
 | `ROOTLINE_GITHUB_REPO`, `ROOTLINE_GITHUB_WORKFLOW`, `ROOTLINE_GITHUB_REF` | Defaults `Flotrpy/RootLine`, `rootline-score.yml`, `main`. |
+| `ROOTLINE_GITHUB_PARTIAL` | `1` once the workflow has the partial-run inputs (see below), so start_run can send conditions, incidents and p1 to GitHub. |
 | `ROOTLINE_TZ` | Time zone for times shown (default `America/New_York`). |
 | `ROOTLINE_MCP_MOCK` | `1` for made-up data and a pretend run backend. |
+
+### Partial runs on GitHub
+
+`patches/rootline-partial-runs.patch` adds `--conditions`, `--incidents` and `--perturb` to the Rootline repo's `scripts/score_daily.py` and the matching inputs to `rootline-score.yml`. It is written against Rootline PR 5's branch and is not applied anywhere. To use it, run `git am patches/rootline-partial-runs.patch` in a Rootline checkout on that branch, push, then set `ROOTLINE_GITHUB_PARTIAL=1` on the connector. The options decide what gets added to the queue; a scoring day still works through every job already queued.
 
 ## Develop
 
