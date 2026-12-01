@@ -203,3 +203,15 @@ def test_resources_and_prompt(app):
             6,
         ).json()["result"]["messages"][0]["content"]["text"]
         assert "rootline_score_summary" in got and "gpt-oss-120b@groq" in got
+
+
+def test_status_page_is_behind_the_token(app):
+    with TestClient(app) as c:
+        assert c.get("/status").status_code == 404
+        page = c.get("/s3cret/status")
+        assert page.status_code == 200 and page.headers["content-type"].startswith("text/html")
+        html = page.text
+        assert "Rootline status" in html and "mock (made-up data)" in html
+        assert "gpt-oss-120b@groq" in html and "<script" not in html
+        bearer = c.get("/status", headers={"Authorization": "Bearer s3cret"})
+        assert bearer.status_code == 200

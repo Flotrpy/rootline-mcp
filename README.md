@@ -31,6 +31,7 @@ models actually answered. Free to run: no paid service, no card.
 
 - `rootline://catalog/faults`: every injected fault, its group (application, network, hardware, healthy) and the link it breaks, as JSON.
 - `rootline://results/latest`: the current scores table per model and condition, as Markdown.
+- Status page: open `https://<your-service>/<token>/status` in a browser for the version, the newest queue update and each model's progress. It sits behind the same token as `/mcp`, refreshes every minute and loads nothing from outside.
 - Prompt `weekly_benchmark_report` (optional `focus_model`): asks Claude to write a short weekly report from the tools above, with sample sizes and tests.
 
 ## How it works

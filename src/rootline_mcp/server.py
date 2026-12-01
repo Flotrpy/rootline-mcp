@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import json
+from html import escape
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import MCPServer
@@ -11,7 +12,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
 from starlette.requests import Request
-from starlette.responses import JSONResponse, PlainTextResponse
+from starlette.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from rootline_mcp import __version__
@@ -381,20 +382,66 @@ def build_server(settings: Settings, runs_allowed: bool, tools: Tools | None = N
     async def healthz(_: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "version": __version__})
 
+    @mcp.custom_route("/status", methods=["GET"])
+    async def status(_: Request) -> HTMLResponse:
+        try:
+            st = t.status()
+        except ToolError as e:
+            return HTMLResponse(f"<p>Could not read status: {escape(str(e))}</p>", 503)
+        return HTMLResponse(_status_html(st))
+
     @mcp.custom_route("/", methods=["GET"])
     async def root(_: Request) -> PlainTextResponse:
         return PlainTextResponse(
-            "Rootline MCP connector. The MCP endpoint is /mcp (or /<token>/mcp)."
+            "Rootline MCP connector. The MCP endpoint is /mcp (or /<token>/mcp);"
+            " a status page is at /status (or /<token>/status)."
         )
 
     return mcp
+
+
+def _status_html(st: dict[str, Any]) -> str:
+    """A small page: no scripts, no outside requests, refreshes itself every minute."""
+
+    def row(cells: list[Any]) -> str:
+        return "<tr>" + "".join(f"<td>{escape(str(c))}</td>" for c in cells) + "</tr>"
+
+    queues = "".join(
+        row([q["model"], f"{q['done']} of {q['total']}", f"{q['percent_done']}%", q["failed"]])
+        for q in st["queues"]
+    ) or row(["No queues found", "", "", ""])
+    runs = "".join(row([r["model"], r["runs"]]) for r in st["scored_runs"]) or row(
+        ["No scored runs yet", ""]
+    )
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60"><title>Rootline status</title>
+<style>
+body{{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:2rem auto;padding:0 1rem;
+color:#1b1b1b;background:#fff}}
+@media (prefers-color-scheme:dark){{body{{color:#e8e8e8;background:#161616}}td,th{{border-color:#333}}}}
+table{{border-collapse:collapse;width:100%;margin:.5rem 0 1.5rem}}
+td,th{{border-bottom:1px solid #ddd;padding:.35rem .5rem;text-align:left}}
+small{{opacity:.7}}
+</style></head><body>
+<h1>Rootline status</h1>
+<p>Version {escape(st["version"])} &middot; {escape(st["mode"])}<br>
+Newest queue update: {escape(str(st["last_data_update"] or "none yet"))}<br>
+<small>Checked {escape(str(st["checked_at"]))}; refreshes every minute.</small></p>
+<h2>Queue progress</h2>
+<table><tr><th>Model</th><th>Done</th><th>Progress</th><th>Failed</th></tr>{queues}</table>
+<h2>Scored runs</h2>
+<table><tr><th>Model</th><th>Runs</th></tr>{runs}</table>
+</body></html>"""
 
 
 class TokenGate:
     """Protects the MCP endpoint with a shared secret.
 
     Accepted: /<token>/mcp (for clients that can only take a URL, like Claude's custom
-    connectors) or an Authorization: Bearer <token> header. /healthz and / stay open.
+    connectors) or an Authorization: Bearer <token> header. /status (queue progress of
+    private runs) goes through the same gate, as /<token>/status. /healthz and / stay open.
     """
 
     def __init__(self, app: ASGIApp, token: str | None) -> None:
@@ -410,7 +457,11 @@ class TokenGate:
             await self.app(scope, receive, send)
             return
         prefix = f"/{self.token}"
-        if path == f"{prefix}/mcp" or path.startswith(f"{prefix}/mcp/"):
+        if (
+            path == f"{prefix}/mcp"
+            or path.startswith(f"{prefix}/mcp/")
+            or path == f"{prefix}/status"
+        ):
             scope = dict(scope, path=path[len(prefix) :], raw_path=path[len(prefix) :].encode())
             await self.app(scope, receive, send)
             return

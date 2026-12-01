@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 import polars as pl
 
-from rootline_mcp import outputs, stats
+from rootline_mcp import __version__, outputs, stats
 from rootline_mcp.catalog import (
     CONDITIONS,
     EDGES,
@@ -1170,6 +1170,34 @@ class Tools:
         head = "# Rootline results (p0, official scoring)\n\n"
         tail = f"\n\n{r['note']}" if r.get("note") else ""
         return head + r["markdown"] + tail
+
+    def status(self) -> dict[str, Any]:
+        """Version, newest data and queue progress, for the /status page."""
+        queues = list(self.store.queues())
+        newest = max((q.last_update for q in queues if q.last_update), default=None)
+        progress = []
+        for q in queues:
+            for mid, c in sorted(q.counts.items()):
+                total = sum(c.values())
+                progress.append(
+                    {
+                        "model": mid,
+                        "done": c.get("done", 0),
+                        "failed": c.get("failed", 0),
+                        "total": total,
+                        "percent_done": round(100 * c.get("done", 0) / total, 1) if total else 0,
+                    }
+                )
+        df = self._runs()
+        runs = df.group_by("model_id").len().sort("model_id").rows() if df.height else []
+        return {
+            "version": __version__,
+            "mode": "mock (made-up data)" if self.settings.mock else "live",
+            "checked_at": _local_time(datetime.now(UTC).timestamp()),
+            "last_data_update": _local_time(newest),
+            "queues": progress,
+            "scored_runs": [{"model": m, "runs": n} for m, n in runs],
+        }
 
     def show_cases(
         self,

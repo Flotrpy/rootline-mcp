@@ -393,3 +393,27 @@ def test_perturbation_effect_pooled_is_descriptive(tools, monkeypatch):
     r = tools.perturbation_effect("qwen3-8b-q4@ollama", condition="all")
     assert r["paired_runs"] > 42
     assert r["mcnemar_exact_p"] is None and r["reading"].startswith("Descriptive only")
+
+
+def test_status_summary(tools):
+    st = tools.status()
+    assert st["mode"].startswith("mock") and st["version"]
+    runs = {r["model"]: r["runs"] for r in st["scored_runs"]}
+    assert sum(runs.values()) == tools._runs().height
+    assert all(0 <= q["percent_done"] <= 100 for q in st["queues"])
+
+
+def test_status_html_escapes():
+    from rootline_mcp.server import _status_html
+
+    html = _status_html(
+        {
+            "version": "1",
+            "mode": "live",
+            "checked_at": "now",
+            "last_data_update": None,
+            "queues": [],
+            "scored_runs": [{"model": "<b>x</b>", "runs": 1}],
+        }
+    )
+    assert "&lt;b&gt;x&lt;/b&gt;" in html and "none yet" in html and "No queues found" in html
