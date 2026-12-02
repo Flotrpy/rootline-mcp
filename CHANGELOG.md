@@ -4,6 +4,7 @@ One line per change, newest first. The daily feature routine adds to this.
 
 ## Unreleased
 
+- 2026-12-02: background cache warm-up at start (`ROOTLINE_WARM_UP`, on by default), shown on the status page. Five new ideas added to DAILY.md.
 - 2026-12-01: `/status` page (behind the token) with the version, newest queue update, queue progress and scored runs per model.
 - 2026-11-30: `patches/rootline-partial-runs.patch` (not applied) adds conditions, incidents and p1 to the Rootline scoring script and workflow; with `ROOTLINE_GITHUB_PARTIAL=1` start_run sends them. A p1 run on GitHub without the patch now errors instead of scoring p0.
 - 2026-11-29: MCP resources for the fault catalog and the latest results table, and a `weekly_benchmark_report` prompt. perturbation_effect no longer gives a p-value when conditions are pooled.

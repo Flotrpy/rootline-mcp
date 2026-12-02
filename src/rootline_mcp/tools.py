@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import tempfile
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -143,6 +144,7 @@ class Tools:
     store: Store
     backend: Backend
     runs_allowed: bool = True
+    warm: dict[str, Any] | None = None
 
     # --- helpers -------------------------------------------------------------
 
@@ -1197,7 +1199,23 @@ class Tools:
             "last_data_update": _local_time(newest),
             "queues": progress,
             "scored_runs": [{"model": m, "runs": n} for m, n in runs],
+            "warm_up": self.warm,
         }
+
+    def warm_up(self) -> dict[str, Any]:
+        """Fill the caches once at start, so the first call after a cold start is quick."""
+        start = time.monotonic()
+        result: dict[str, Any] = {"state": "running"}
+        self.warm = result
+        try:
+            rows = self._runs().height
+            queues = len(self.store.queues())
+            result.update(state="done", runs=rows, queues=queues)
+        except Exception as e:  # warm-up must never take the server down
+            result.update(state="failed", error=f"{type(e).__name__}: {e}"[:200])
+        result["seconds"] = round(time.monotonic() - start, 2)
+        result["finished_at"] = _local_time(datetime.now(UTC).timestamp())
+        return result
 
     def show_cases(
         self,

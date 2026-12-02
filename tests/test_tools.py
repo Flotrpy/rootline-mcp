@@ -417,3 +417,23 @@ def test_status_html_escapes():
         }
     )
     assert "&lt;b&gt;x&lt;/b&gt;" in html and "none yet" in html and "No queues found" in html
+
+
+def test_warm_up_fills_and_never_raises(tools, monkeypatch):
+    w = tools.warm_up()
+    assert w["state"] == "done" and w["runs"] == tools._runs().height
+    assert tools.status()["warm_up"] is w
+
+    def boom(source="all"):
+        raise RuntimeError("hub down")
+
+    monkeypatch.setattr(tools.store, "runs", boom)
+    w = tools.warm_up()
+    assert w["state"] == "failed" and "hub down" in w["error"]
+
+
+def test_warm_up_setting():
+    from rootline_mcp.config import Settings
+
+    assert Settings.from_env({}).warm_up is True
+    assert Settings.from_env({"ROOTLINE_WARM_UP": "0"}).warm_up is False

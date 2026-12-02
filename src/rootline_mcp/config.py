@@ -33,6 +33,7 @@ class Settings:
     mcp_token: str | None = None  # shared secret guarding the HTTP endpoint
     allow_unauthenticated_runs: bool = False
     cache_ttl: float = 120.0
+    warm_up: bool = True
     allowed_hosts: tuple[str, ...] = ()
 
     @classmethod
@@ -56,6 +57,8 @@ class Settings:
             mcp_token=env.get("ROOTLINE_MCP_TOKEN") or None,
             allow_unauthenticated_runs=_flag(env, "ROOTLINE_ALLOW_UNAUTHENTICATED_RUNS"),
             cache_ttl=float(env.get("ROOTLINE_CACHE_TTL", cls.cache_ttl)),
+            warm_up=env.get("ROOTLINE_WARM_UP", "1").strip().lower()
+            not in {"0", "false", "no", "off"},
             allowed_hosts=tuple(hosts),
         )
 

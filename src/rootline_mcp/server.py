@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import threading
 from html import escape
 from typing import Annotated, Any
 
@@ -400,6 +401,16 @@ def build_server(settings: Settings, runs_allowed: bool, tools: Tools | None = N
     return mcp
 
 
+def _warm_line(w: dict[str, Any] | None) -> str:
+    if not w:
+        return ""
+    if w["state"] == "done":
+        return f"Warm-up: done in {escape(str(w['seconds']))} s<br>\n"
+    if w["state"] == "failed":
+        return f"Warm-up failed: {escape(str(w.get('error', '')))}<br>\n"
+    return "Warm-up: still loading<br>\n"
+
+
 def _status_html(st: dict[str, Any]) -> str:
     """A small page: no scripts, no outside requests, refreshes itself every minute."""
 
@@ -428,7 +439,7 @@ small{{opacity:.7}}
 <h1>Rootline status</h1>
 <p>Version {escape(st["version"])} &middot; {escape(st["mode"])}<br>
 Newest queue update: {escape(str(st["last_data_update"] or "none yet"))}<br>
-<small>Checked {escape(str(st["checked_at"]))}; refreshes every minute.</small></p>
+{_warm_line(st.get("warm_up"))}<small>Checked {escape(str(st["checked_at"]))}; refreshes every minute.</small></p>
 <h2>Queue progress</h2>
 <table><tr><th>Model</th><th>Done</th><th>Progress</th><th>Failed</th></tr>{queues}</table>
 <h2>Scored runs</h2>
@@ -476,7 +487,13 @@ class TokenGate:
 
 def http_app(settings: Settings) -> ASGIApp:
     runs_allowed = settings.mock or bool(settings.mcp_token) or settings.allow_unauthenticated_runs
-    server = build_server(settings, runs_allowed)
+    tools = Tools(settings, build_store(settings), build_backend(settings), runs_allowed)
+    if settings.warm_up:
+        # In the background: the port opens at once, and the first calls find the data
+        # already downloaded instead of fetching it from Hugging Face themselves.
+        tools.warm = {"state": "running"}
+        threading.Thread(target=tools.warm_up, name="rootline-warm-up", daemon=True).start()
+    server = build_server(settings, runs_allowed, tools)
     hosts = ["localhost", "localhost:*", "127.0.0.1", "127.0.0.1:*", *settings.allowed_hosts]
     security = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,

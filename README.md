@@ -108,6 +108,7 @@ public dataset); starting runs is switched off unless `ROOTLINE_MCP_TOKEN` is se
 | `ROOTLINE_HF_DATASET`, `ROOTLINE_HF_WORK` | Dataset names (defaults `Flotrpy/rootline`, `Flotrpy/rootline-work`). |
 | `ROOTLINE_GITHUB_REPO`, `ROOTLINE_GITHUB_WORKFLOW`, `ROOTLINE_GITHUB_REF` | Defaults `Flotrpy/RootLine`, `rootline-score.yml`, `main`. |
 | `ROOTLINE_GITHUB_PARTIAL` | `1` once the workflow has the partial-run inputs (see below), so start_run can send conditions, incidents and p1 to GitHub. |
+| `ROOTLINE_WARM_UP` | Loads results and queues in the background at start (default on; `0` turns it off). Speeds up the first call after Render wakes the service; the status page shows how long it took. |
 | `ROOTLINE_TZ` | Time zone for times shown (default `America/New_York`). |
 | `ROOTLINE_MCP_MOCK` | `1` for made-up data and a pretend run backend. |
 

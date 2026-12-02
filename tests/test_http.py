@@ -213,5 +213,6 @@ def test_status_page_is_behind_the_token(app):
         html = page.text
         assert "Rootline status" in html and "mock (made-up data)" in html
         assert "gpt-oss-120b@groq" in html and "<script" not in html
+        assert "Warm-up:" in html
         bearer = c.get("/status", headers={"Authorization": "Bearer s3cret"})
         assert bearer.status_code == 200
