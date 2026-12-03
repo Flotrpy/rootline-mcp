@@ -312,6 +312,19 @@ def build_server(settings: Settings, runs_allowed: bool, tools: Tools | None = N
         category its top hypothesis named most often (or abstained / unreadable), with shares."""
         return _call(t.blame_map, model, condition, perturbation, source, top)
 
+    @mcp.tool(name="rootline_fault_breakdown", annotations=READ)
+    def fault_breakdown(
+        model: Model,
+        metric: Annotated[str, Field(description="top1, top3 or layer_ok")] = "top1",
+        perturbation: Annotated[str, Field(description="p0 or p1")] = "p0",
+        source: Annotated[
+            str, Field(description="all, published or work (private working results)")
+        ] = "all",
+    ) -> dict[str, Any]:
+        """Which faults does the model get, and which never? Hit rate per fault type with run
+        counts and a per-condition split, worst first."""
+        return _call(t.fault_breakdown, model, metric, perturbation, source)
+
     @mcp.tool(name="rootline_cost_speed", annotations=READ)
     def cost_speed(
         models: Annotated[

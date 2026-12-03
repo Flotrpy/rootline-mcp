@@ -1217,6 +1217,53 @@ class Tools:
         result["finished_at"] = _local_time(datetime.now(UTC).timestamp())
         return result
 
+    def fault_breakdown(
+        self,
+        model: str,
+        metric: str = "top1",
+        perturbation: str = "p0",
+        source: str = "all",
+    ) -> dict[str, Any]:
+        """Hit rate per fault and condition, worst fault first, with the faults never got."""
+        if metric not in ("top1", "top3", "layer_ok"):
+            raise ToolError("metric must be top1, top3 or layer_ok")
+        df = self._filter(self._runs(source), [model], None, perturbation)
+        if not df.height:
+            raise ToolError(f"{model} has no scored runs under {perturbation} yet.")
+        faults = []
+        for (fault,), g in df.group_by("fault"):
+            hits = _bools(g[metric])
+            by_cond = {
+                c: f"{sum(h)} of {len(h)}"
+                for c in CONDITIONS
+                if (h := _bools(g.filter(pl.col("condition") == c)[metric]))
+            }
+            faults.append(
+                {
+                    "fault": fault,
+                    "group": group_of(fault),
+                    "runs": len(hits),
+                    "right": sum(hits),
+                    "rate": stats.rate(hits),
+                    "by_condition": by_cond,
+                }
+            )
+        faults.sort(key=lambda f: (f["rate"] or 0, -f["runs"], f["fault"]))
+        never = [f["fault"] for f in faults if f["right"] == 0]
+        return {
+            "model": model,
+            "metric": metric,
+            "perturbation": perturbation,
+            "faults": faults,
+            "never_right": never,
+            "always_right": [f["fault"] for f in faults if f["right"] == f["runs"]],
+            "caveat": (
+                "Each fault has only a few snapshots, so one rate rests on a handful of runs; "
+                "read it as where to look, not as a result."
+            ),
+            "note": "Mock data: made-up numbers." if self.settings.mock else None,
+        }
+
     def show_cases(
         self,
         model: str,

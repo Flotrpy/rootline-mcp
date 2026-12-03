@@ -41,7 +41,7 @@ accounts without Affan's yes. Never ask for, copy or write an API key. Nothing p
 - [x] (2026-11-30) Partial runs on GitHub: prepare (don't push) a `--conditions/--incidents` patch for `scripts/score_daily.py` plus the matching workflow inputs.
 - [x] (2026-12-01) `/status` page: last data refresh time, queue progress and version, for a quick look in a browser.
 - [x] (2026-12-02) Cache warm-up on start, so the first call after Render wakes is faster.
-- [ ] `rootline_fault_breakdown(model)`: top-1 per fault with run counts, to see which faults a model never gets.
+- [x] (2026-12-03) `rootline_fault_breakdown(model)`: top-1 per fault with run counts, to see which faults a model never gets.
 - [ ] `rootline_evidence_check(model)`: how often cited evidence names the right service, by condition.
 - [ ] `rootline_progress_history`: done jobs per day from the queue, to see whether the daily runs are keeping pace.
 - [ ] `format="csv"` on score_summary, for spreadsheets.

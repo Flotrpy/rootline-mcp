@@ -71,6 +71,7 @@ def test_list_and_call_tools(app):
             "rootline_snapshot_brief",
             "rootline_calibration",
             "rootline_blame_map",
+            "rootline_fault_breakdown",
             "rootline_cost_speed",
             "rootline_actions",
             "rootline_perturbation_effect",

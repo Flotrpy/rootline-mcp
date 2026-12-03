@@ -437,3 +437,17 @@ def test_warm_up_setting():
 
     assert Settings.from_env({}).warm_up is True
     assert Settings.from_env({"ROOTLINE_WARM_UP": "0"}).warm_up is False
+
+
+def test_fault_breakdown_worst_first(tools):
+    with pytest.raises(ToolError, match="metric must be"):
+        tools.fault_breakdown("qwen3-8b-q4@ollama", metric="parsed_ok")
+    r = tools.fault_breakdown("qwen3-8b-q4@ollama")
+    f = r["faults"]
+    total = tools._filter(tools._runs(), ["qwen3-8b-q4@ollama"]).height
+    assert sum(x["runs"] for x in f) == total
+    rates = [x["rate"] for x in f]
+    assert rates == sorted(rates)
+    assert set(r["never_right"]) == {x["fault"] for x in f if x["right"] == 0}
+    one = f[0]
+    assert sum(int(v.split(" of ")[1]) for v in one["by_condition"].values()) == one["runs"]
