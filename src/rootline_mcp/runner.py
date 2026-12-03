@@ -81,6 +81,9 @@ class GitHubBackend:
     client: httpx.Client = field(default_factory=lambda: httpx.Client(timeout=20))
     name: str = "github"
     sleep: object = time.sleep
+    # On once the workflow has the conditions/incidents/perturbation inputs from
+    # patches/rootline-partial-runs.patch (ROOTLINE_GITHUB_PARTIAL=1).
+    partial: bool = False
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -99,12 +102,20 @@ class GitHubBackend:
                 f"{req.model.id} runs in Ollama on your own machine; GitHub's runners can't serve"
                 " it. Start it with the local backend (ROOTLINE_REPO_DIR) instead."
             )
-        if req.conditions or req.incidents:
+        wants_partial = bool(req.conditions or req.incidents) or req.perturbation != "p0"
+        if wants_partial and not self.partial:
             raise RunError(
-                "The GitHub workflow scores every snapshot and condition for a model (that is"
-                " what scripts/score_daily.py does). Leave conditions and incidents empty, or"
-                " use the local backend for a partial run."
+                "This GitHub workflow only scores every snapshot and condition with real names"
+                " (p0). For conditions, incidents or p1, apply patches/rootline-partial-runs.patch"
+                " to the Rootline repo and set ROOTLINE_GITHUB_PARTIAL=1, or use the local backend."
             )
+        inputs = {"model": req.model.id, "max_wait": str(req.max_wait_s)}
+        if self.partial:
+            inputs |= {
+                "perturbation": req.perturbation,
+                "conditions": " ".join(req.conditions),
+                "incidents": " ".join(req.incidents),
+            }
         # GitHub's clock and ours can differ a little; look a bit before the dispatch.
         since = (datetime.now(UTC) - timedelta(seconds=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
         r = self.client.post(
@@ -112,7 +123,7 @@ class GitHubBackend:
             headers=self._headers(),
             json={
                 "ref": self.ref,
-                "inputs": {"model": req.model.id, "max_wait": str(req.max_wait_s)},
+                "inputs": inputs,
             },
         )
         if r.status_code not in (200, 204):
@@ -237,5 +248,7 @@ def build_backend(settings) -> Backend:
     if s.backend == "local":
         return LocalBackend(s.repo_dir)
     if s.backend == "github":
-        return GitHubBackend(s.github_repo, s.github_workflow, s.github_ref, s.github_token)
+        return GitHubBackend(
+            s.github_repo, s.github_workflow, s.github_ref, s.github_token, partial=s.github_partial
+        )
     return NoBackend()
