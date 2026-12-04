@@ -325,6 +325,18 @@ def build_server(settings: Settings, runs_allowed: bool, tools: Tools | None = N
         counts and a per-condition split, worst first."""
         return _call(t.fault_breakdown, model, metric, perturbation, source)
 
+    @mcp.tool(name="rootline_evidence_check", annotations=READ)
+    def evidence_check(
+        model: Model,
+        perturbation: Annotated[str, Field(description="p0 or p1")] = "p0",
+        source: Annotated[
+            str, Field(description="all, published or work (private working results)")
+        ] = "all",
+    ) -> dict[str, Any]:
+        """Does the model cite the right evidence? Share of cited IDs that belong to the true
+        root-cause service, overall and by condition, split by whether the top answer was right."""
+        return _call(t.evidence_check, model, perturbation, source)
+
     @mcp.tool(name="rootline_cost_speed", annotations=READ)
     def cost_speed(
         models: Annotated[

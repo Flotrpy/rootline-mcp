@@ -1230,8 +1230,12 @@ class Tools:
         df = self._filter(self._runs(source), [model], None, perturbation)
         if not df.height:
             raise ToolError(f"{model} has no scored runs under {perturbation} yet.")
+        healthy = df.filter(pl.col("fault") == "healthy")
+        false_alarms = int(
+            (healthy["parsed_ok"].fill_null(False) & ~healthy["top1"].fill_null(False)).sum()
+        )
         faults = []
-        for (fault,), g in df.group_by("fault"):
+        for (fault,), g in df.filter(pl.col("fault") != "healthy").group_by("fault"):
             hits = _bools(g[metric])
             by_cond = {
                 c: f"{sum(h)} of {len(h)}"
@@ -1257,9 +1261,61 @@ class Tools:
             "faults": faults,
             "never_right": never,
             "always_right": [f["fault"] for f in faults if f["right"] == f["runs"]],
+            "healthy_false_alarms": (
+                f"{false_alarms} of {healthy.height}" if healthy.height else None
+            ),
             "caveat": (
-                "Each fault has only a few snapshots, so one rate rests on a handful of runs; "
+                "Healthy snapshots have no fault, so they are left out of the list and shown "
+                "as false alarms instead. Each fault has only a few snapshots, so one rate rests on a handful of runs; "
                 "read it as where to look, not as a result."
+            ),
+            "note": "Mock data: made-up numbers." if self.settings.mock else None,
+        }
+
+    def evidence_check(
+        self, model: str, perturbation: str = "p0", source: str = "all"
+    ) -> dict[str, Any]:
+        """How often the evidence a model cites belongs to the true root-cause service."""
+        df = self._filter(self._runs(source), [model], None, perturbation)
+        df = df.filter((pl.col("fault") != "healthy") & pl.col("parsed_ok").fill_null(False))
+        if not df.height:
+            raise ToolError(
+                f"{model} has no parsed answers on fault snapshots under {perturbation}."
+            )
+
+        def summary(g: pl.DataFrame) -> dict[str, Any]:
+            cited = g.filter(pl.col("evidence_validity").is_not_null())
+            v = cited["evidence_validity"]
+
+            def mean(x: pl.Series) -> float | None:
+                return round(float(x.mean()), 4) if x.len() else None
+
+            right = cited.filter(pl.col("top1").fill_null(False))["evidence_validity"]
+            wrong = cited.filter(~pl.col("top1").fill_null(False))["evidence_validity"]
+            return {
+                "answers": g.height,
+                "cited_any": cited.height,
+                "mean_validity": mean(v),
+                "all_on_target": f"{int((v == 1).sum())} of {cited.height}",
+                "none_on_target": f"{int((v == 0).sum())} of {cited.height}",
+                "mean_when_top1_right": mean(right),
+                "mean_when_top1_wrong": mean(wrong),
+            }
+
+        by_cond = [
+            {"condition": c, **summary(g)}
+            for c in CONDITIONS
+            if (g := df.filter(pl.col("condition") == c)).height
+        ]
+        return {
+            "model": model,
+            "perturbation": perturbation,
+            "overall": summary(df),
+            "by_condition": by_cond,
+            "how_scored": (
+                "Validity is the share of evidence IDs cited for the top answer that belong to "
+                "the true root-cause service. Answers that cite nothing are not scored, and "
+                "healthy snapshots and unparsed answers are left out."
             ),
             "note": "Mock data: made-up numbers." if self.settings.mock else None,
         }

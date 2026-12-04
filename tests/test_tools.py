@@ -444,10 +444,24 @@ def test_fault_breakdown_worst_first(tools):
         tools.fault_breakdown("qwen3-8b-q4@ollama", metric="parsed_ok")
     r = tools.fault_breakdown("qwen3-8b-q4@ollama")
     f = r["faults"]
-    total = tools._filter(tools._runs(), ["qwen3-8b-q4@ollama"]).height
+    df = tools._filter(tools._runs(), ["qwen3-8b-q4@ollama"])
+    total = df.filter(pl.col("fault") != "healthy").height
     assert sum(x["runs"] for x in f) == total
     rates = [x["rate"] for x in f]
     assert rates == sorted(rates)
     assert set(r["never_right"]) == {x["fault"] for x in f if x["right"] == 0}
+    assert "healthy" not in {x["fault"] for x in f}
+    assert r["healthy_false_alarms"] is None or " of " in r["healthy_false_alarms"]
     one = f[0]
     assert sum(int(v.split(" of ")[1]) for v in one["by_condition"].values()) == one["runs"]
+
+
+def test_evidence_check(tools):
+    r = tools.evidence_check("qwen3-8b-q4@ollama")
+    o = r["overall"]
+    assert o["answers"] == sum(c["answers"] for c in r["by_condition"])
+    assert o["cited_any"] <= o["answers"]
+    assert o["mean_validity"] is None or 0 <= o["mean_validity"] <= 1
+    assert {c["condition"] for c in r["by_condition"]} <= {"metrics", "traces", "logs", "combined"}
+    with pytest.raises(ToolError):
+        tools.evidence_check("qwen3-8b-q4@ollama", perturbation="p9")
