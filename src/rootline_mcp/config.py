@@ -29,9 +29,11 @@ class Settings:
     github_workflow: str = "rootline-score.yml"
     github_ref: str = "main"
     github_token: str | None = None
+    github_partial: bool = False
     mcp_token: str | None = None  # shared secret guarding the HTTP endpoint
     allow_unauthenticated_runs: bool = False
     cache_ttl: float = 120.0
+    warm_up: bool = True
     allowed_hosts: tuple[str, ...] = ()
 
     @classmethod
@@ -51,9 +53,12 @@ class Settings:
             github_workflow=env.get("ROOTLINE_GITHUB_WORKFLOW", cls.github_workflow),
             github_ref=env.get("ROOTLINE_GITHUB_REF", cls.github_ref),
             github_token=env.get("ROOTLINE_GITHUB_TOKEN") or env.get("GITHUB_TOKEN") or None,
+            github_partial=env.get("ROOTLINE_GITHUB_PARTIAL", "").lower() in ("1", "true", "yes"),
             mcp_token=env.get("ROOTLINE_MCP_TOKEN") or None,
             allow_unauthenticated_runs=_flag(env, "ROOTLINE_ALLOW_UNAUTHENTICATED_RUNS"),
             cache_ttl=float(env.get("ROOTLINE_CACHE_TTL", cls.cache_ttl)),
+            warm_up=env.get("ROOTLINE_WARM_UP", "1").strip().lower()
+            not in {"0", "false", "no", "off"},
             allowed_hosts=tuple(hosts),
         )
 

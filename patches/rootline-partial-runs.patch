@@ -1,0 +1,111 @@
+From bbf8102ed2d14c26e53e490f5145fbef96289d47 Mon Sep 17 00:00:00 2001
+From: flotrpy <flotrpy@users.noreply.github.com>
+Date: Mon, 30 Nov 2026 20:43:26 +0000
+Subject: [PATCH] Partial runs: --conditions, --incidents and --perturb for
+ score_daily and the workflow
+
+---
+ .github/workflows/rootline-score.yml | 31 +++++++++++++++++++++++++++-
+ scripts/score_daily.py               | 14 ++++++++++++-
+ 2 files changed, 43 insertions(+), 2 deletions(-)
+
+diff --git a/.github/workflows/rootline-score.yml b/.github/workflows/rootline-score.yml
+index a03de30..4196550 100644
+--- a/.github/workflows/rootline-score.yml
++++ b/.github/workflows/rootline-score.yml
+@@ -24,6 +24,20 @@ on:
+         description: "Stop for the day rather than wait longer than this many seconds"
+         required: false
+         default: "900"
++      perturbation:
++        description: "p0 = real service names, p1 = anonymised names"
++        required: false
++        default: "p0"
++        type: choice
++        options: ["p0", "p1"]
++      conditions:
++        description: "Space-separated: metrics traces logs combined (empty = all four)"
++        required: false
++        default: ""
++      incidents:
++        description: "Space-separated snapshot ids like paymentFailure-r1 (empty = all)"
++        required: false
++        default: ""
+   # Uncomment to score one free-tier day automatically every morning (7:17 AM EST):
+   # schedule:
+   #   - cron: "17 12 * * *"
+@@ -42,11 +56,21 @@ jobs:
+     env:
+       MODEL: ${{ inputs.model || 'gpt-oss-120b@groq' }}
+       MAX_WAIT: ${{ inputs.max_wait || '900' }}
++      PERTURB: ${{ inputs.perturbation || 'p0' }}
++      CONDITIONS: ${{ inputs.conditions || '' }}
++      INCIDENTS: ${{ inputs.incidents || '' }}
+     steps:
+       - name: Check inputs
+         run: |
+           case "$MODEL" in gpt-oss-120b@groq|gpt-oss-120b@cerebras) ;; *) echo "bad model"; exit 1;; esac
+           case "$MAX_WAIT" in ''|*[!0-9]*) echo "max_wait must be a number"; exit 1;; esac
++          case "$PERTURB" in p0|p1) ;; *) echo "bad perturbation"; exit 1;; esac
++          for c in $CONDITIONS; do
++            case "$c" in metrics|traces|logs|combined) ;; *) echo "bad condition: $c"; exit 1;; esac
++          done
++          for i in $INCIDENTS; do
++            echo "$i" | grep -Eq '^[A-Za-z]+-r[0-9]+$' || { echo "bad incident: $i"; exit 1; }
++          done
+       - uses: actions/checkout@v4
+       - uses: astral-sh/setup-uv@v5
+         with:
+@@ -57,4 +81,9 @@ jobs:
+           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+           CEREBRAS_API_KEY: ${{ secrets.CEREBRAS_API_KEY }}
+-        run: uv run --project harness python scripts/score_daily.py --model "$MODEL" --max-wait "$MAX_WAIT"
++        # CONDITIONS and INCIDENTS are unquoted on purpose: each word is one value,
++        # and the check above allows only letters, digits and hyphens.
++        run: >-
++          uv run --project harness python scripts/score_daily.py
++          --model "$MODEL" --max-wait "$MAX_WAIT" --perturb "$PERTURB"
++          --conditions $CONDITIONS --incidents $INCIDENTS
+diff --git a/scripts/score_daily.py b/scripts/score_daily.py
+index c88c09f..65d5a0a 100644
+--- a/scripts/score_daily.py
++++ b/scripts/score_daily.py
+@@ -7,6 +7,10 @@ exports, and uploads the queue and the export again.
+ 
+     uv run --project harness python scripts/score_daily.py --model gpt-oss-120b@groq
+ 
++A partial run queues only some conditions or snapshots, or the anonymised (p1)
++names, with --conditions, --incidents and --perturb. These decide what gets
++added to the queue; the day's work still drains every job already queued.
++
+ Needs a Hugging Face token with write access (and the provider's key) in
+ the environment or injected by a proxy.
+ """
+@@ -57,6 +61,9 @@ def main() -> int:
+     ap = argparse.ArgumentParser()
+     ap.add_argument("--model", required=True)
+     ap.add_argument("--max-wait", default="900", help="seconds; longer waits end the day")
++    ap.add_argument("--conditions", nargs="*", default=[], help="default: all four")
++    ap.add_argument("--incidents", nargs="*", default=[], help="default: every snapshot")
++    ap.add_argument("--perturb", choices=["p0", "p1"], default="p0")
+     args = ap.parse_args()
+     name = args.model.split("@")[-1]
+     db = ROOT / "data" / f"queue-{name}.sqlite"
+@@ -97,7 +104,12 @@ def main() -> int:
+         )
+         print(out.stdout.strip())
+ 
+-    print(run("--db", str(db), "enqueue", "--models", args.model))
++    enq = ["--db", str(db), "enqueue", "--models", args.model, "--perturb", args.perturb]
++    if args.conditions:
++        enq += ["--conditions", *args.conditions]
++    if args.incidents:
++        enq += ["--incidents", *args.incidents]
++    print(run(*enq))
+     print(run("--db", str(db), "work", "--max-wait", args.max_wait))
+     print(run("--db", str(db), "export", "--out", str(runs)))
+     status = run("--db", str(db), "status")
+-- 
+2.43.0
+

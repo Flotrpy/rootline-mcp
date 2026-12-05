@@ -158,6 +158,7 @@ class QueueSnapshot:
     failures: list[dict[str, object]]
     last_update: float | None
     done_records: int
+    done_times: list[tuple[str, float]] = field(default_factory=list)  # (model_id, updated_at)
 
 
 def _empty_runs() -> pl.DataFrame:
@@ -185,9 +186,15 @@ def read_queue(path: Path, source: str, name: str, failure_limit: int = 500) -> 
         done = con.execute(
             "SELECT COUNT(*) FROM jobs WHERE status='done' AND record IS NOT NULL"
         ).fetchone()[0]
+        done_times = [
+            (m, float(t))
+            for m, t in con.execute(
+                "SELECT model_id, updated_at FROM jobs WHERE status='done' AND updated_at IS NOT NULL"
+            )
+        ]
     finally:
         con.close()
-    return QueueSnapshot(source, name, counts, failures, last, done)
+    return QueueSnapshot(source, name, counts, failures, last, done, done_times)
 
 
 class Store:
