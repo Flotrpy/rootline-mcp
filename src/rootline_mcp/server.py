@@ -337,6 +337,17 @@ def build_server(settings: Settings, runs_allowed: bool, tools: Tools | None = N
         root-cause service, overall and by condition, split by whether the top answer was right."""
         return _call(t.evidence_check, model, perturbation, source)
 
+    @mcp.tool(name="rootline_progress_history", annotations=READ)
+    def progress_history(
+        model: Annotated[
+            str | None, Field(description="Only this model id; all if left out")
+        ] = None,
+        days: Annotated[int, Field(description="How many days back, 1 to 90")] = 14,
+    ) -> dict[str, Any]:
+        """Are the daily runs keeping pace? Jobs finished per day from the queues, the average
+        pace, days left at that pace, and whether a queue has stalled."""
+        return _call(t.progress_history, model, days)
+
     @mcp.tool(name="rootline_cost_speed", annotations=READ)
     def cost_speed(
         models: Annotated[

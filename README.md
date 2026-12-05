@@ -23,6 +23,7 @@ models actually answered. Free to run: no paid service, no card.
 | `rootline_calibration` | Stated confidence vs top-1 accuracy in bins, with overconfidence and expected calibration error. |
 | `rootline_fault_breakdown` | Hit rate per fault type with run counts and a per-condition split, worst first, listing faults the model never gets. Healthy snapshots show as false alarms. |
 | `rootline_evidence_check` | Share of cited evidence that belongs to the true root-cause service, overall and by condition, split by right and wrong answers. |
+| `rootline_progress_history` | Jobs finished per day from the queues, the average pace, days left at that pace, and whether a queue has stalled. |
 | `rootline_blame_map` | For each fault type, the service and category the model's top hypothesis blamed most often. |
 | `rootline_cost_speed` | Tokens and latency per model and condition, and how many runs a day each free tier's daily caps allow. |
 | `rootline_actions` | Remediation actions a model picks, and how often each acts on the true fault's layer. |

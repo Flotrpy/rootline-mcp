@@ -7,7 +7,7 @@ import tempfile
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -1316,6 +1316,58 @@ class Tools:
                 "Validity is the share of evidence IDs cited for the top answer that belong to "
                 "the true root-cause service. Answers that cite nothing are not scored, and "
                 "healthy snapshots and unparsed answers are left out."
+            ),
+            "note": "Mock data: made-up numbers." if self.settings.mock else None,
+        }
+
+    def progress_history(self, model: str | None = None, days: int = 14) -> dict[str, Any]:
+        """Jobs finished per day (local time) from the queues, and whether the pace keeps up."""
+        if not 1 <= days <= 90:
+            raise ToolError("days must be between 1 and 90")
+        per_day: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+        left: dict[str, int] = defaultdict(int)
+        for q in self.store.queues():
+            for mid, t in q.done_times:
+                if model and mid != model:
+                    continue
+                day = datetime.fromtimestamp(t, UTC).astimezone(_tz()).date().isoformat()
+                per_day[mid][day] += 1
+            for mid, c in q.counts.items():
+                if not model or mid == model:
+                    left[mid] += c.get("pending", 0) + c.get("running", 0)
+        if model and model not in per_day and model not in left:
+            raise ToolError(f"no queue has jobs for {model}")
+        today = datetime.now(UTC).astimezone(_tz()).date()
+        window = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
+        models = []
+        for mid in sorted(set(per_day) | set(left)):
+            counts = [per_day[mid].get(d, 0) for d in window]
+            done = sum(counts)
+            pace = round(done / days, 2)
+            remaining = left[mid]
+            models.append(
+                {
+                    "model": mid,
+                    "done_by_day": [
+                        {"day": d, "done": n} for d, n in zip(window, counts, strict=True) if n
+                    ],
+                    "done_in_window": done,
+                    "active_days": sum(1 for n in counts if n),
+                    "pace_per_day": pace,
+                    "left": remaining,
+                    "days_left_at_pace": (
+                        0 if not remaining else (round(remaining / pace, 1) if pace else None)
+                    ),
+                    "stalled": bool(remaining) and not any(counts[-3:]),
+                }
+            )
+        return {
+            "window": f"{window[0]} to {window[-1]}",
+            "models": models,
+            "how_read": (
+                "Counts jobs by the day the queue last marked them done. A retried job counts "
+                "on its last day only. stalled means work is left but nothing finished in the "
+                "last 3 days."
             ),
             "note": "Mock data: made-up numbers." if self.settings.mock else None,
         }

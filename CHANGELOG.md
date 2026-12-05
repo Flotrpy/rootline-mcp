@@ -4,6 +4,7 @@ One line per change, newest first. The daily feature routine adds to this.
 
 ## Unreleased
 
+- 2026-12-05: `rootline_progress_history` shows jobs finished per day from the queues, the pace, days left at that pace and stalled queues.
 - 2026-12-04: `rootline_evidence_check` shows how often cited evidence belongs to the true root-cause service, by condition. fault_breakdown now leaves healthy snapshots out of the fault list and reports them as false alarms (from review).
 - 2026-12-03: `rootline_fault_breakdown` shows hit rate per fault type, worst first, and which faults a model never gets.
 - 2026-12-02: background cache warm-up at start (`ROOTLINE_WARM_UP`, on by default), shown on the status page. Five new ideas added to DAILY.md.

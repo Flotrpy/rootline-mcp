@@ -43,6 +43,6 @@ accounts without Affan's yes. Never ask for, copy or write an API key. Nothing p
 - [x] (2026-12-02) Cache warm-up on start, so the first call after Render wakes is faster.
 - [x] (2026-12-03) `rootline_fault_breakdown(model)`: top-1 per fault with run counts, to see which faults a model never gets.
 - [x] (2026-12-04) `rootline_evidence_check(model)`: how often cited evidence names the right service, by condition.
-- [ ] `rootline_progress_history`: done jobs per day from the queue, to see whether the daily runs are keeping pace.
+- [x] (2026-12-05) `rootline_progress_history`: done jobs per day from the queue, to see whether the daily runs are keeping pace.
 - [ ] `format="csv"` on score_summary, for spreadsheets.
 - [ ] Friendly error when Hugging Face rate-limits or the token lacks access, naming what to fix.

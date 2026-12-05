@@ -465,3 +465,17 @@ def test_evidence_check(tools):
     assert {c["condition"] for c in r["by_condition"]} <= {"metrics", "traces", "logs", "combined"}
     with pytest.raises(ToolError):
         tools.evidence_check("qwen3-8b-q4@ollama", perturbation="p9")
+
+
+def test_progress_history(tools):
+    with pytest.raises(ToolError, match="days must be"):
+        tools.progress_history(days=0)
+    r = tools.progress_history(days=90)
+    assert r["models"]
+    for m in r["models"]:
+        assert m["done_in_window"] == sum(d["done"] for d in m["done_by_day"])
+        assert m["active_days"] == len(m["done_by_day"])
+        if m["left"] and m["pace_per_day"]:
+            assert m["days_left_at_pace"] == round(m["left"] / m["pace_per_day"], 1)
+    with pytest.raises(ToolError, match="no queue"):
+        tools.progress_history(model="nope@none")
