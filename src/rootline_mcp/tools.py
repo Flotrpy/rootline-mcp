@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 import tempfile
 import time
@@ -133,9 +135,29 @@ def _md_table(headers: list[str], rows: list[list[Any]]) -> str:
     return "\n".join(lines)
 
 
-def _check_format(fmt: str) -> None:
-    if fmt not in ("json", "markdown"):
-        raise ToolError("format must be json or markdown")
+def _check_format(fmt: str, allowed: tuple[str, ...] = ("json", "markdown")) -> None:
+    if fmt not in allowed:
+        raise ToolError(f"format must be {', '.join(allowed[:-1])} or {allowed[-1]}")
+
+
+def _csv_text(rows: list[dict[str, Any]]) -> str:
+    """CSV with one column per field; an interval becomes _low and _high columns."""
+    flat = []
+    for r in rows:
+        f: dict[str, Any] = {}
+        for k, v in r.items():
+            if k.endswith("_95ci"):
+                lo, hi = v if v else (None, None)
+                f[f"{k}_low"], f[f"{k}_high"] = lo, hi
+            else:
+                f[k] = v
+        flat.append(f)
+    buf = io.StringIO()
+    if flat:
+        w = csv.DictWriter(buf, fieldnames=list(flat[0]), lineterminator="\n")
+        w.writeheader()
+        w.writerows(flat)
+    return buf.getvalue()
 
 
 @dataclass
@@ -470,7 +492,7 @@ class Tools:
         link_rule: str = "official",
         format: str = "json",
     ) -> dict[str, Any]:
-        _check_format(format)
+        _check_format(format, ("json", "markdown", "csv"))
         keys = group_by or ["model", "condition"]
         bad = [k for k in keys if k not in GROUP_KEYS]
         if bad:
@@ -540,6 +562,8 @@ class Tools:
                 [k.capitalize() for k in keys] + [h for _, h in cols],
                 [[r[k] for k in keys] + [r[c] for c, _ in cols] for r in rows],
             )
+        elif format == "csv":
+            out["csv"] = _csv_text(rows)
         return out
 
     def compare_models(
@@ -1338,6 +1362,7 @@ class Tools:
         if model and model not in per_day and model not in left:
             raise ToolError(f"no queue has jobs for {model}")
         today = datetime.now(UTC).astimezone(_tz()).date()
+        last3 = [(today - timedelta(days=i)).isoformat() for i in range(3)]
         window = [(today - timedelta(days=i)).isoformat() for i in range(days - 1, -1, -1)]
         models = []
         for mid in sorted(set(per_day) | set(left)):
@@ -1358,7 +1383,7 @@ class Tools:
                     "days_left_at_pace": (
                         0 if not remaining else (round(remaining / pace, 1) if pace else None)
                     ),
-                    "stalled": bool(remaining) and not any(counts[-3:]),
+                    "stalled": bool(remaining) and not any(per_day[mid].get(d) for d in last3),
                 }
             )
         return {

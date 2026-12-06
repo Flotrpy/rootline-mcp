@@ -479,3 +479,35 @@ def test_progress_history(tools):
             assert m["days_left_at_pace"] == round(m["left"] / m["pace_per_day"], 1)
     with pytest.raises(ToolError, match="no queue"):
         tools.progress_history(model="nope@none")
+
+
+def test_score_summary_csv(tools):
+    import csv as _csv
+
+    r = tools.score_summary(format="csv")
+    rows = list(_csv.DictReader(r["csv"].splitlines()))
+    assert len(rows) == len(r["rows"])
+    assert {"model", "condition", "top1", "top1_95ci_low", "top1_95ci_high"} <= set(rows[0])
+    assert "top1_95ci" not in rows[0]
+    with pytest.raises(ToolError, match="json or markdown"):
+        tools.compare_models("qwen3-8b-q4@ollama", "qwen3-8b-q4@ollama", format="csv")
+
+
+def test_progress_history_stall_ignores_window(tools, monkeypatch):
+    import dataclasses
+
+    from rootline_mcp import tools as tmod
+
+    now = tmod.datetime.now(tmod.UTC).timestamp()
+    real = tools.store.queues
+
+    def fake():
+        qs = real()
+        return [
+            dataclasses.replace(q, done_times=[(m, now - 86400) for m, _ in q.done_times])
+            for q in qs
+        ]
+
+    monkeypatch.setattr(tools.store, "queues", fake)
+    r = tools.progress_history(days=1)
+    assert not any(m["stalled"] for m in r["models"])

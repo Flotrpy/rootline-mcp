@@ -197,7 +197,11 @@ def build_server(settings: Settings, runs_allowed: bool, tools: Tools | None = N
             ),
         ] = "official",
         format: Annotated[
-            str, Field(description="json, or markdown to add a table ready to paste")
+            str,
+            Field(
+                description="json, markdown to add a table ready to paste, or csv to add a "
+                "spreadsheet-ready text"
+            ),
         ] = "json",
     ) -> dict[str, Any]:
         """Scores table: top-1 with a 95% bootstrap interval, top-3, layer accuracy, evidence
